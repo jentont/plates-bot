@@ -95,7 +95,7 @@ class Progress:
     def today(self, uid: int) -> dict:
         d = day_start()
         return {
-            "spins": self._one("SELECT COUNT(*) FROM rolls WHERE user_id=? AND created>=? AND source!='case'", uid, d),
+            "spins": self._one("SELECT COUNT(*) FROM rolls WHERE user_id=? AND created>=? AND source NOT IN ('case','craft')", uid, d),
             "best": self._one("SELECT COALESCE(MAX(score), 0) FROM rolls WHERE user_id=? AND created>=?", uid, d),
             "saved": self._one("SELECT COUNT(*) FROM rolls WHERE user_id=? AND created>=? AND saved=1", uid, d),
             "sold": self._one("SELECT COUNT(*) FROM rolls WHERE user_id=? AND sold_ts>=?", uid, d),

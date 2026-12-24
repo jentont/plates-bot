@@ -1,0 +1,64 @@
+#forgeUI{position:fixed;inset:0;background:#05080ad9;backdrop-filter:blur(12px);z-index:1000;overflow:auto;display:flex;align-items:safe center;justify-content:center;font:16px "Segoe UI",Arial,sans-serif;color:#fff}
+#forgeUI[hidden]{display:none}#forgeUI *{font-family:inherit}#forgeUI button{font:600 16px "Segoe UI",Arial;cursor:pointer}#forgeUI .cn-mini,#forgeUI .cn-mini i{font-family:Plate}
+.cn-sheet{width:min(100%,460px);background:#191c21;border-radius:13px;overflow:hidden;position:relative;margin:12px 0;box-shadow:0 12px 70px #0006}
+#forgeUI .cn-hero{padding:0 0 26px;background:var(--shade)}#forgeUI .cn-hero:before{opacity:.29}
+#forgeUI .cn-hero h2{font-size:21px;letter-spacing:0}#forgeUI .cn-hero b{display:block;margin-top:11px;font-size:17px;color:#ffffffd9}
+#forgeUI .cn-display{height:182px;margin:0 auto;width:79%}
+#forgeUI .tools{position:absolute;right:8px;top:9px;z-index:2;display:flex;gap:9px}
+#forgeUI .tools button,.ctop button{width:39px;height:39px;padding:0;border-radius:100%;background:none;font:26px Arial}#forgeUI .tools button:hover{background:#0002}
+.tbody{padding:32px 30px 26px}.ttable{border:1px solid #31343b;border-radius:9px;overflow:hidden}
+.tline{display:grid;grid-template-columns:34% 66%;font-size:15px;font-weight:600}.tline+.tline{border-top:1px solid #303339}.tline>div{padding:13px 14px;display:flex;gap:10px;align-items:center}.tline>div:first-child{background:#23262c}.tline em,.tlink{font-style:normal;color:#84bbf6}.owner{width:25px;height:25px;border-radius:50%;background:#0c0d10;display:grid;place-items:center;font-size:11px}
+#forgeUI .cn-note{text-align:center;color:#939aa5;line-height:1.4;margin:16px auto 22px;font-size:15px}
+#forgeUI .ok{width:100%;background:#5682a4;border-radius:5px;height:53px}
+#forgeUI .tlink{background:none;display:inline;padding:0;font-size:inherit}
+#forgeUI .cn-menu{position:absolute;right:44px;top:50px;background:#23272f;z-index:3;padding:5px;border:1px solid #ffffff12;box-shadow:0 10px 34px #0006;border-radius:12px}
+#forgeUI .cn-menu button{justify-content:flex-start;background:none;width:100%;padding:11px 16px;font-size:15px;border-radius:8px}#forgeUI .cn-menu button:hover{background:#ffffff0c}
+#forgeUI .forge{width:min(100%,420px);background:radial-gradient(ellipse at top,#31434d,#17232d 70%);border-radius:28px;padding:14px 18px 20px;text-align:center}
+.ctop{display:flex;align-items:center;justify-content:space-between}#forgeUI .ctop button{background:#ffffff12;font-size:22px}
+.cross{display:grid;grid-template-columns:24% 38% 24%;gap:9px 7%;align-items:center;margin:28px 13px 22px;position:relative}
+#forgeUI .cell,.meter{width:100%;aspect-ratio:1;background:#ffffff0c;border-radius:20%;display:grid;place-items:center;position:relative;overflow:hidden;padding:0}
+#forgeUI .cell .cn-mini{font-size:17px;transform:rotate(-10deg) scale(.76);letter-spacing:0;position:absolute}#forgeUI .cell i{font-size:12px}
+#forgeUI .cell small{position:absolute;top:5px;left:6px;color:white;font-size:10px}
+#forgeUI .cell strong{font-size:26px;color:#fff}
+.meter{grid-column:2;grid-row:1/3;padding:11%}.meter>div{width:100%;height:100%;padding:4px;border-radius:100%;background:conic-gradient(from 219deg,#fff var(--arc),#ffffff1a 0)}
+.meter span{border-radius:50%;display:grid;align-content:center;justify-items:center;height:100%;background:#30434b;gap:3px;font-size:17px;font-weight:bold}
+#forgeUI .forge p{color:#f2f6fb;font-size:15px;margin:13px 0;line-height:1.35}
+#forgeUI .probs{display:flex;justify-content:center;gap:17px;margin:20px 0}
+.probs b{display:grid;gap:4px;font-size:13px;justify-items:center}.probs i{display:grid;place-items:center;font-style:normal;font-size:21px;border-radius:50%;height:42px;width:42px;box-shadow:0 0 0 2px #263740,0 0 0 3px #ffffff50}
+#forgeUI .do{background:linear-gradient(100deg,#49c65f,#3bbdb2);border-radius:32px;display:block;width:100%;padding:10px;line-height:1.2;margin-top:17px}
+#forgeUI .do small{display:block;color:#fffd;font-size:13px}
+#forgeUI .cn-working .cell{animation:join 2.8s both ease-in-out;z-index:1}
+@keyframes join{0%{transform:none}30%{transform:translate(var(--x),var(--y)) rotate(-12deg) scale(1.3)}60%{transform:translate(var(--x),var(--y)) rotate(14deg) scale(1.65)}95%,100%{transform:translate(var(--x),var(--y)) rotate(-10deg) scale(.05);opacity:0}}
+.cn-working .meter,.cn-working .probs,.cn-working .do,.cn-working .ctop,.cn-working .tlink{visibility:hidden}
+@media(max-width:490px){.tbody{padding:22px 16px}.tline{font-size:14px}.tline>div{padding:12px 9px;gap:6px}#forgeUI .cn-display{height:165px}.cn-sheet{margin:0 8px}#forgeUI .forge{margin:0 6px}.meter span{font-size:15px}}
+
+#forgeUI .cn-display{width:70%;position:relative;top:13px}#forgeUI .cn-hero h2{margin-top:5px}
+.collect-actions{display:flex;gap:7px;margin:12px 0}
+.collect-actions button{flex:1;background:#23252a;padding:12px 2px;border-radius:14px;font-weight:800;font-size:13px}
+#forgeUI{padding:max(12px,var(--safe-top)) 6px max(12px,var(--safe-bottom));overscroll-behavior:contain;align-items:flex-start}
+#forgeUI .cn-sheet{margin:auto;flex-shrink:0}
+#forgeUI .cn-hero{position:relative;overflow:hidden;text-align:center;isolation:isolate}
+#forgeUI .cn-hero:before{content:"";position:absolute;inset:-60px;transform:rotate(-16deg);background:var(--tile);z-index:-1;opacity:.16}
+#forgeUI .cn-display{display:block;margin:auto;width:82%;height:170px;touch-action:pan-y}
+#forgeUI .cn-hero h2{font:700 21px var(--font);overflow-wrap:anywhere;color:white}
+#forgeUI .cn-action{width:100%;background:#ffffff10;padding:14px;border-radius:12px;margin:5px 0}
+#forgeUI input,#forgeUI select{box-sizing:border-box;width:100%;padding:12px;border:1px solid #fff2;background:#24282d;color:white;border-radius:10px;font-size:17px;margin:7px 0 14px}
+#forgeUI p{font:14px/1.45 var(--font);margin:10px 0;color:#b4bcc7}
+#forgeUI button:disabled{opacity:.45;cursor:default}
+#forgeUI .cn-top{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;font-size:19px;font-weight:700}
+#forgeUI .cn-top button{width:34px;height:34px;font-size:24px;border-radius:50%;background:#fff1}
+#forgeUI .cn-mini{display:inline-block;font:700 16px var(--plate-font);white-space:nowrap;border-radius:4px;background:#f4f4f4;color:#111;border:1px solid white;padding:3px;box-shadow:0 2px 4px #0005;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#forgeUI .cn-dark{background:#17171b;color:white}
+#forgeUI .cn-lot{display:flex;align-items:center;width:100%;text-align:left;gap:14px;padding:12px 0;border-top:1px solid #ffffff15}
+#forgeUI .cn-pic{width:37%;min-width:0;padding:21px 6px;text-align:center;border-radius:12px}
+#forgeUI .cn-pic span{transform:rotate(-8deg)}
+#forgeUI small{color:#bfcbdb;font-size:13px}
+#forgeUI .cell .cn-mini{transform:rotate(-10deg) scale(.85);font-size:14px}
+#forgeUI .meter span{font-size:18px}
+#forgeUI .cn-case{width:100%;max-width:420px;height:235px}
+#forgeUI .cn-error{color:#ffbcb9}
+#forgeUI .probs{gap:13px}
+#forgeUI .probs b{font-size:11px}
+#forgeUI .cn-body{padding:0 20px 20px}
+#forgeUI .cn-lot small{display:block;margin-top:4px}
+@media(max-width:375px){#forgeUI .cross{margin:18px 0}#forgeUI .tline>div{padding:11px 7px}#forgeUI .cell .cn-mini{font-size:12px}}

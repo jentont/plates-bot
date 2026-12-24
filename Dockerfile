@@ -5,6 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DEBIAN_FRONTEND=noninteractive \
+    REQUIRE_EXISTING_DB=1 \
     PORT=3000
 
 # Шрифт с иероглифами и хангылем для карточек японских, китайских и корейских номеров

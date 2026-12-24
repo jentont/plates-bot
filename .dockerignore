@@ -11,3 +11,9 @@ docs
 .claude
 Dockerfile
 docker-compose.yml
+promo/
+tests/
+tools/three/
+*.db
+*.sqlite3
+*.db.gz

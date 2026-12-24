@@ -84,23 +84,23 @@ PERSISTENT_DIRS = ("/data", "/var/data", "/persistent")
 def _db_path() -> Path:
     """Где лежит база: DATA_DIR → DB_PATH → data/ рядом с кодом (на Bothost это /app/data — постоянная папка).
 
-    Если база раньше лежала в /data или похожей папке, а в data/ её нет, — один раз переносим её оттуда.
+    Старую базу открываем на прежнем томе вместе с её WAL.
     """
     if os.environ.get("DATA_DIR"):
         return Path(os.environ["DATA_DIR"]) / "plates.db"
     if os.environ.get("DB_PATH"):
         return ROOT / os.environ["DB_PATH"]
     main = ROOT / "data" / "plates.db"
-    if not main.exists():
+
+    def has_database_files(path: Path) -> bool:
+        return any(Path(f"{path}{suffix}").exists() for suffix in
+                   ("", "-wal", "-shm", "-journal", ".established", ".pre-nomeralab-v1.sqlite3"))
+
+    if not has_database_files(main):
         for d in PERSISTENT_DIRS:
             old = Path(d) / "plates.db"
-            if old.exists() and old.stat().st_size > 0:
-                try:
-                    main.parent.mkdir(parents=True, exist_ok=True)
-                    main.write_bytes(old.read_bytes())
-                except OSError:
-                    return old
-                break
+            if has_database_files(old):
+                return old
     return main
 
 
@@ -152,6 +152,9 @@ class Config:
     anthropic_api_key: str = os.environ.get("ANTHROPIC_API_KEY", "")
     ai_model: str = os.environ.get("AI_MODEL", "claude-opus-5-5")
     energy_packs: list = field(default_factory=_energy_packs)          # наборы энергии за Stars
+
+    # Установить на действующем сервере, чтобы распознать даже полную потерю тома.
+    require_existing_db: bool = os.environ.get("REQUIRE_EXISTING_DB", "0") == "1"
 
     def energy_pack(self, pack_id) -> dict | None:
         return next((p for p in self.energy_packs if p["id"] == pack_id), None)

@@ -12,7 +12,8 @@ import html
 import logging
 import re
 
-from . import emoji
+from . import emoji, rewards
+from .gifts import Gifts
 from .tg import Telegram, TelegramError, btn, kb
 
 log = logging.getLogger("admin")
@@ -27,9 +28,11 @@ def B(text: str, data: str, **kw) -> dict:
 BACK = [B("⬅️ Назад", "a:main")]
 
 
-def panel_kb() -> dict:
+def panel_kb(owner=False) -> dict:
     return kb([
         [B("📢 Спонсоры", "a:sp")],
+        [B("🎁 Задания за подписку", "a:rw")],
+        *([[B("🎁 Отправить подарок", "a:gift:new")]] if owner else []),
         [B("📊 Статистика", "a:stats"), B("📨 Рассылка", "a:post")],
         [B("✨ Премиум-эмодзи", "a:pack"), B("🖼 Баннер меню", "a:ban")],
         [B("🗄 Склад картинок", "a:store"), B("📥 Бэкап базы", "a:bk")],
@@ -40,6 +43,7 @@ class Admin:
     def __init__(self, tg: Telegram, storage, sponsors, config):
         self.tg, self.storage, self.sponsors, self.config = tg, storage, sponsors, config
         self.state: dict[int, tuple[str, dict]] = {}
+        self.gifts = Gifts(self)
         self.cards = None          # CardStore, подключается в main после создания обработчиков
         self.backup = None         # Backup, подключается в main
 
@@ -56,7 +60,7 @@ class Admin:
         text = (m.get("text") or "").strip()
         if text.split("@")[0] in ("/admin", "/panel"):
             self.state.pop(user["id"], None)
-            await self.send(user["id"], PANEL, panel_kb())
+            await self.send(user["id"], PANEL, panel_kb(self.gifts.owner(user["id"])))
             return True
         caption = (m.get("caption") or "").strip()
         if text.split("@")[0] == "/restore" or caption.split("@")[0] == "/restore":
@@ -66,9 +70,15 @@ class Admin:
         if not st:
             return False
         name, data = st
+        if name == "gift":
+            if text.startswith("/"):
+                self.state.pop(user["id"], None)
+                return False
+            await self.gifts.run(user["id"], m)
+            return True
         handler = {"channel": self._got_channel, "link": self._got_link, "goal": self._got_goal,
                    "post": self._got_post, "pack": self._got_pack, "banner": self._got_banner,
-                   "store": self._got_store}.get(name)
+                   "store": self._got_store, "reward": self._got_reward}.get(name)
         if handler:
             await handler(user["id"], m, data)
             return True
@@ -110,7 +120,25 @@ class Admin:
         action = parts[1]
         if action == "main":
             self.state.pop(uid, None)
-            await self.edit(msg, PANEL, panel_kb())
+            await self.edit(msg, PANEL, panel_kb(self.gifts.owner(user["id"])))
+        elif action == "gift":
+            await self.gifts.run(uid, msg, data[7:])
+        elif action == "rw":
+            if msg.get("chat", {}).get("id") != uid:
+                return True
+            self.state.pop(uid, None)
+            if parts[2:] == ["add"]:
+                self.state[uid] = ("reward", {})
+                await self.edit(msg, "Сделай бота администратором канала. Пришли @имя, ссылку на "
+                                "публичный канал, ID или перешли пост. Для закрытого канала "
+                                "боту нужно право приглашать участников.", kb([[B("Отмена", "a:rw")]]))
+            else:
+                if re.fullmatch(r"a:rw:\d{1,6}:[01]:-\d{1,16}", data):
+                    rewards.set_active(self.storage, int(parts[4]), parts[3] == "1")
+                if re.fullmatch(r"a:rw:[0-9]{1,6}:x[123]:-[0-9]{1,16}", data):
+                    rewards.set_multiplier(self.storage, int(parts[4]), int(parts[3][1]))
+                page = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+                await self.edit(msg, *self._rewards_screen(page))
         elif action == "stats":
             await self.edit(msg, self._stats_text(), kb([[B("📊 Отчёт по спонсорам", "a:report")], BACK]))
         elif action == "report":
@@ -255,6 +283,59 @@ class Admin:
                 f"⭐ Сохранено в гаражи: <b>{s['saved']}</b>\n"
                 f"👑 Мифических номеров: <b>{s['mythic']}</b>\n"
                 f"❌ Заблокировали бота: <b>{s['blocked']}</b>")
+
+    def _rewards_screen(self, page=0):
+        rows = rewards.stats(self.storage)
+        units = sum(r["units"] for r in rows)
+        total = sum(r["total"] for r in rows)
+        today = sum(r["today"] for r in rows)
+        last = max(0, (len(rows) - 1) // 8)
+        page = min(page, last)
+        lines = ["🎁 <b>Задания за подписку</b>", "",
+                 "Одна выплата за канал. Выбери размер бонуса кнопками под каналом.",
+                 "Повторное добавление обновит ссылку и включит задание. История сохранится.",
+                 f"\nВыплат за сутки — {today}, всего — {total}.",
+                 f"Выдано энергии — {units * rewards.ENERGY}, игровых рублей — {units * rewards.MONEY}."]
+        buttons = [[B("Добавить или обновить канал", "a:rw:add")]]
+        for r in rows[page * 8:page * 8 + 8]:
+            title = r["title"][:48]
+            state = "включено" if r["active"] else "на паузе"
+            lines.append(f'\n<b>{html.escape(title)}</b> · {state}\n<code>{r["chat_id"]}</code>'
+                         f' · за сутки {r["today"]} · всего {r["total"]}')
+            label = "Отключить" if r["active"] else "Включить"
+            buttons.append([B(f"{label} · {title}", f'a:rw:{page}:{1-r["active"]}:{r["chat_id"]}')])
+            buttons.append([B(("✓ " if r["multiplier"] == x else "") + f"{5*x} / {10*x} тыс. ₽",
+                              f'a:rw:{page}:x{x}:{r["chat_id"]}') for x in (1, 2, 3)])
+        if last:
+            buttons.append([B(f"Стр. {i+1}", f"a:rw:{i}") for i in (page-1, page+1) if 0 <= i <= last])
+        return "\n".join(lines), kb(buttons + [BACK])
+
+    async def _got_reward(self, uid, m, data):
+        target, _ = self._target(m)
+        if target is None:
+            await self.send(uid, "Пришли @имя канала, его ID или перешли пост.")
+            return
+        try:
+            chat = await self.tg.raw("getChat", chat_id=target)
+            cid = chat["id"]
+            if chat["type"] != "channel" or not await rewards.check_admin(self.tg, cid):
+                await self.send(uid, "Нужен канал, где бот назначен администратором. Попробуй ещё раз.")
+                return
+            link = f"https://t.me/{chat['username']}" if chat.get("username") else chat.get("invite_link")
+            if not link:
+                invite = await self.tg.raw("createChatInviteLink", chat_id=cid, name="Задания")
+                link = invite["invite_link"]
+            if not re.fullmatch(r"https://t\.me/(?:\+|joinchat/)?[\w-]+", link):
+                raise ValueError
+        except rewards.TG_ERRORS:
+            await self.send(uid, "Не удалось проверить канал или получить ссылку. Проверь права бота и повтори.")
+            return
+        if self.state.get(uid, (None, None))[1] is not data:
+            return
+        rewards.configure(self.storage, cid, chat.get("title") or str(cid), link)
+        self.state.pop(uid, None)
+        text, markup = self._rewards_screen()
+        await self.send(uid, "Задание включено.\n\n" + text, markup)
 
     def _sponsors_screen(self) -> tuple[str, dict]:
         rows = self.storage.sponsors(active_only=False)

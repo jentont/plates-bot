@@ -539,6 +539,7 @@ class Handlers:
                                                     self.config.money_price if money else self.config.sell_price, money)
         texts = {
             "missing": "Это чужой номер. Напиши .ролл, чтобы выбить свой" if in_group else "Номер не найден",
+            "listed": "Сначала сними номер с торгов",
             "sold": "Этот номер уже продан",
             "expired": "Номер сгорел: несохранённые номера живут 24 часа",
             "cheap": "Обычные номера бот не выкупает",

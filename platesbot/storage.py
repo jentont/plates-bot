@@ -91,6 +91,10 @@ class Storage:
             self.db.execute("ALTER TABLE rolls ADD COLUMN sold_for INTEGER NOT NULL DEFAULT 0")
             self.db.commit()
         self._migrate_progress()
+        from . import collectibles, rewards
+        collectibles.migrate(self.db)
+        rewards.migrate(self.db)
+        self.db.commit()
 
     def _migrate_progress(self) -> None:
         """Задания, кейсы, улучшения, коллекция, достижения (появились позже, поэтому миграцией)."""
@@ -266,6 +270,8 @@ class Storage:
             roll = self._roll(row)
             if roll["sold"]:
                 return "sold", roll, 0
+            if self.db.execute("SELECT 1 FROM auctions WHERE roll_id=? AND state='open'", (roll_id,)).fetchone():
+                return "listed", roll, 0
             if not roll["saved"] and roll["expires"] < time.time():
                 return "expired", roll, 0
             gain = price_of(roll)
@@ -302,6 +308,7 @@ class Storage:
             cur = self.db.execute("UPDATE users SET money=money-?, car=? WHERE id=? AND money>=?",
                                   (price, car_id, user_id, price))
             if not cur.rowcount:
+                self.db.commit()
                 return "poor"
             self.db.execute("INSERT INTO user_cars(user_id, car_id, bought) VALUES (?,?,?)", (user_id, car_id, time.time()))
             self.db.commit()
@@ -320,7 +327,8 @@ class Storage:
     def drop_from_garage(self, roll_id: int, user_id: int) -> dict | None:
         """Убрать номер из гаража насовсем: место освобождается, вернуть нельзя."""
         with self.lock:
-            cur = self.db.execute("UPDATE rolls SET saved=0, forever=0, expires=0 WHERE id=? AND user_id=? AND saved=1",
+            cur = self.db.execute("UPDATE rolls SET saved=0, forever=0, expires=0 WHERE id=? AND user_id=? AND saved=1 "
+                                  "AND NOT EXISTS (SELECT 1 FROM auctions a WHERE a.roll_id=rolls.id AND state='open')",
                                   (roll_id, user_id))
             self.db.commit()
         return self.get_roll(roll_id) if cur.rowcount else None

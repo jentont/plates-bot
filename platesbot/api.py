@@ -117,6 +117,12 @@ def create_app(config: Config, game: Game, feed: Feed, tg=None, ai=None, sponsor
 
     def roll_payload(roll: dict) -> dict:
         out = {k: roll[k] for k in ("id", "plate", "eval", "created", "expires", "saved", "forever")}
+        if roll["saved"]:
+            item = storage.db.execute("""SELECT c.serial,c.model,c.pattern,c.backdrop,c.chance,c.crafted,
+                a.id AS lot FROM collectibles c LEFT JOIN auctions a ON a.roll_id=c.roll_id AND a.state='open'
+                WHERE c.roll_id=? AND c.consumed=0""", (roll["id"],)).fetchone()
+            if item:
+                out["item"] = dict(item)
         out["sold"] = roll.get("sold", False)
         out["sell"] = config.sell_price(roll)
         out["money"] = config.money_price(roll)
@@ -207,6 +213,8 @@ def create_app(config: Config, game: Game, feed: Feed, tg=None, ai=None, sponsor
         status, roll = storage.save_roll(int(body.get("roll_id", 0)), user["id"])
         if status == "missing":
             return err(404, "not_found")
+        if status == "sold":
+            return err(409, "Этот номер уже недоступен")
         if status == "full":
             invoice_url = None
             if config.stars_forever and tg:
@@ -258,7 +266,7 @@ def create_app(config: Config, game: Game, feed: Feed, tg=None, ai=None, sponsor
         status, roll, gain = storage.sell_roll(int(body.get("roll_id", 0)), user["id"],
                                                config.money_price if money else config.sell_price, money)
         if status != "ok":
-            texts = {"missing": "Номер не найден", "sold": "Этот номер уже продан",
+            texts = {"listed": "Сначала сними номер с торгов", "missing": "Номер не найден", "sold": "Этот номер уже продан",
                      "expired": "Номер сгорел", "cheap": "Обычные номера бот не выкупает"}
             return err(409 if status != "missing" else 404, texts[status])
         return web.json_response({"ok": True, "gain": gain, "money": money, "roll": roll_payload(roll),
@@ -418,6 +426,9 @@ def create_app(config: Config, game: Game, feed: Feed, tg=None, ai=None, sponsor
     def _cover_png(title: str) -> bytes:
         return render_cover((tg.me.get("username") if tg else "") or "bot", title)
 
+    from . import collectibles, rewards
+    collectibles.install(routes, storage, user_of, body_of, roll_payload, app)
+    rewards.install(routes, storage, user_of, tg)
     app.add_routes(routes)
     app.router.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app

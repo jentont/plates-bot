@@ -220,6 +220,7 @@
     sm.hidden = !mp;
     $("#btn-sellm-label").textContent = `${t("Продать за")} ${fmtMoney(mp, "RUB")}`;
     save.disabled = !!(roll && roll.sold);
+    if (roll?.item?.lot) sell.hidden = sm.hidden = true;
   }
 
   async function sellRoll(roll, after, money) {
@@ -358,7 +359,7 @@
 
   async function spin(recheck) {
     if (state.rolling) return false;
-    if (state.energy.current <= 0) { haptic.warn(); setAuto(false); openEnergy(true); return false; }
+    if (state.energy.current <= 0) { haptic.warn(); setAuto(false); offerEnergy(); return false; }
     state.rolling = true;
     btnSpin.classList.add("is-rolling"); if (!state.auto) setSpinLabel("Крутим…");
     result.hidden = true; $("#spin-hint").hidden = true; $("#scene-caption").textContent = "";
@@ -382,7 +383,7 @@
       scene.classList.remove("is-fast"); state.rolling = false; btnSpin.classList.remove("is-rolling");
       setAuto(false);
       showCurrent(false); if (!state.current) setSpinLabel("Крутить");
-      if (err.code === "no_energy") { if (err.data.energy) setEnergy(err.data.energy); openEnergy(true); }
+      if (err.code === "no_energy") { if (err.data.energy) setEnergy(err.data.energy); offerEnergy(); }
       else if (err.code === "subscribe") openSponsors(err.data.sponsors || []);
       else toast(err.message);
       haptic.warn();
@@ -390,6 +391,12 @@
     }
     await playRoll(roll, blank, prev);
     state.rolling = false; btnSpin.classList.remove("is-rolling");
+    if (state.energy.current <= 0) {
+      setAuto(false);
+      clearTimeout(rewardTimer);
+      rewardTimer = setTimeout(() => offerEnergy(true), 1400);
+      return false;
+    }
     setSpinLabel(state.auto ? "Стоп" : "Крутить ещё");
     return true;
   }
@@ -464,9 +471,31 @@
   }
 
   /* ------------------------------------------------------------ Энергия */
-  let energyTimer = null;
+  let energyTimer = null, rewardTimer, offerPending = false, offerShown = false;
+  async function offerEnergy(automatic = false) {
+    clearTimeout(rewardTimer);
+    const eligible = () => !state.rolling && state.tab === "spin" && state.energy.current <= 0 &&
+      $("#sheet").hidden && $("#forgeUI").hidden && !document.hidden;
+    if (offerPending || !eligible()) return;
+    if (offerShown) {
+      if (!automatic) openEnergy(true);
+      return;
+    }
+    offerPending = true;
+    try {
+      const data = await api("rewards");
+      if (!eligible()) return;
+      if (data.tasks.some(t => !t.claimed)) {
+        offerShown = true;
+        window.showRewards({ data, empty: true, shop: () => openEnergy(true) });
+      } else if (!automatic) openEnergy(true);
+    } catch {
+      if (!automatic && eligible()) openEnergy(true);
+    } finally { offerPending = false; }
+  }
   function setEnergy(en, bump) {
     const grew = en.current > state.energy.current;
+    if (en.current > 0) { clearTimeout(rewardTimer); offerShown = false; }
     state.energy = en;
     $("#energy-val").textContent = en.current;
     if (bump || grew) { const el = $("#energy"); el.classList.remove("is-bump"); void el.offsetWidth; el.classList.add("is-bump"); }
@@ -482,6 +511,7 @@
     const en = state.energy;
     openSheet(`<h2>${t(empty ? "Энергия кончилась" : "Энергия")}</h2>
       <p>${t("Один бросок тратит одну энергию. Она восстанавливается сама, а можно пополнить сразу")}${en.current < en.max ? ` · +1 ${fmtTimer(en.next_in)}` : ""}</p>
+      <button class="rw-entry" data-rewards>Получить энергию и рубли за подписку</button>
       <div class="packs">${state.packs.map((p, i) => `<button class="pack" type="button" data-pack="${esc(p.id)}">
         <span class="pack-art">${'<img src="static/img/3d/bolt.png?w=1" alt="">'.repeat(i + 1)}</span>
         <span class="pack-name"><b>+${p.amount}</b><small>${p.amount} ${t("бросков")}</small></span>
@@ -612,6 +642,7 @@
       <h2 class="ps-price">${priceText(roll.plate, roll.eval)}</h2>
       <p>${roll.forever ? t("Сохранён навсегда") : `${t("сгорит через")} ${fmtTtl(roll.expires)}`}</p>
       <div class="ps-acts">
+        ${!roll.item ? '<button class="btn btn-primary btn-wide" data-upplate="'+roll.id+'">Улучшить номер</button>' : ''}
         ${roll.money ? `<button type="button" class="btn btn-primary btn-wide" data-sellm="${roll.id}"><img src="static/img/3d/money.png?w=1" alt="" width="22" height="22">${t("Продать за")} ${fmtMoney(roll.money, "RUB")}</button>` : ""}
         ${roll.sell ? `<button type="button" class="btn btn-soft btn-wide" data-sell="${roll.id}"><img src="static/img/3d/bolt.png?w=1" alt="" width="22" height="22">${t("Продать за")} ${roll.sell} ${t("энергии")}</button>` : ""}
         <button type="button" class="btn btn-soft btn-wide is-danger" data-del="${roll.id}">${t("Удалить")}</button>
@@ -643,7 +674,7 @@
     const total = g.reduce((a, r) => a + (r.money || 0), 0), free = Math.max(0, (state.stats.slots || 0) - g.length);
     $("#garage-stats").innerHTML = `<div><b>${g.length}/${state.stats.slots || 0}</b><span>${t("мест занято")}</span></div><div><b>${fmtMoney(total, "RUB")}</b><span>${t("стоит гараж")}</span></div>`;
     $("#garage-list").innerHTML = g.length ? g.map((r, i) => `<button type="button" class="grow" data-open="${r.id}" style="--tier:${r.eval.tier_color};animation-delay:${Math.min(i, 8) * 40}ms">${mini(r.plate, "")}
-      <span class="grow-info"><b>${priceText(r.plate, r.eval)}</b><small>${esc(tierName(r.eval))}</small></span></button>`).join("")
+      <span class="grow-info"><b>${priceText(r.plate, r.eval)}</b><small>${r.item ? (r.item.lot ? "На торгах" : "Коллекционный") + " #" + r.item.serial : esc(tierName(r.eval))}</small></span></button>`).join("")
       : `<div class="empty"><img src="static/img/3d/car.png?w=1" alt="" width="72" height="72"><p>${t("Пока пусто. Крути номера и сохраняй лучшие")}</p></div>`;
     $("#garage-note").textContent = `${free ? `${t("Свободно мест")}: ${free}. ` : ""}${t("Несохранённые номера сгорают через 24 часа")}`;
   }
@@ -805,11 +836,14 @@
   $("#cases-list").addEventListener("click", async e => {
     const b = e.target.closest("[data-case]"); if (!b || state.rolling) return;
     haptic.hit(); b.disabled = true;
+    state.rolling = true;
     try {
       const r = await api("case/open", { id: b.dataset.case });
       state.wallet = r.wallet; setBadge(r.badge);
-      showCaseRoll(r.roll);
+      await collectibles.reveal();
+      await showCaseRoll(r.roll);
     } catch (err) { toast(err.message); haptic.warn(); b.disabled = false; }
+    finally { state.rolling = false; }
   });
 
   // улучшения
@@ -974,9 +1008,22 @@
     carAction("buy" in b.dataset ? { buy: b.dataset.buy } : { use: b.dataset.use });
   });
   $("#btn-sell").addEventListener("click", () => sellRoll(state.current, () => { syncActions(); $(".pf-lip span", rig) && ($(".pf-lip span", rig).textContent = t("Продано")); }));
+  const collectibles = window.collectGarage({api, state, esc, sleep, renderGarage, haptic, toast, closeSheet, openPlate, syncActions});
+  $("#sheet").addEventListener("click", e => {
+    const b = e.target.closest("[data-upplate]");
+    if (b) collectibles.open(+b.dataset.upplate);
+  });
+  window.addEventListener("rewards:balance", ({detail}) => {
+    state.wallet = detail.wallet;
+    setEnergy(detail.energy, true);
+    $("#purse").innerHTML = purseHTML();
+    if (state.tab === "garage") renderGarage();
+    if (state.tab === "cases") renderCases();
+    if (detail.paid) haptic.ok();
+  });
   $("#garage-list").addEventListener("click", e => {
     const b = e.target.closest("[data-open]"), roll = b && state.garage.find(r => r.id === +b.dataset.open);
-    if (roll) openPlate(roll);
+    if (roll?.item) collectibles.open(roll.id); else if (roll) openPlate(roll);
   });
   $("#energy").addEventListener("click", () => { haptic.tap(); openEnergy(false); });
 
