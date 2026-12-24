@@ -129,8 +129,8 @@ class Admin:
             self.state.pop(uid, None)
             if parts[2:] == ["add"]:
                 self.state[uid] = ("reward", {})
-                await self.edit(msg, "Сделай бота администратором канала. Пришли @имя, ссылку на "
-                                "публичный канал, ID или перешли пост. Для закрытого канала "
+                await self.edit(msg, "Сделай бота администратором группы или канала. Пришли @имя, "
+                                "публичную ссылку, ID чата или перешли пост канала. Для закрытого чата "
                                 "боту нужно право приглашать участников.", kb([[B("Отмена", "a:rw")]]))
             else:
                 if re.fullmatch(r"a:rw:\d{1,6}:[01]:-\d{1,16}", data):
@@ -172,11 +172,11 @@ class Admin:
         elif action == "add":
             self.state[uid] = ("channel", {})
             await self.edit(msg, (
-                "➕ <b>Новый канал-спонсор</b>\n\n"
-                "Сначала сделай бота админом в канале. Потом пришли сюда одно из:\n"
+                "➕ <b>Новый спонсор</b>\n\n"
+                "Сначала сделай бота админом в группе или канале. Потом пришли сюда одно из:\n"
                 "• любой пост из канала (переслать)\n"
                 "• @юзернейм или ссылку t.me/…\n"
-                "• id канала (-100…)\n\n"
+                "• ID группы или канала\n\n"
                 "Можно добавить цель через пробел: <code>@channel 5000</code>"), kb([[B("⬅️ Отмена", "a:sp")]]))
         elif action == "addlink":
             self.state[uid] = ("link", {})
@@ -292,11 +292,11 @@ class Admin:
         last = max(0, (len(rows) - 1) // 8)
         page = min(page, last)
         lines = ["🎁 <b>Задания за подписку</b>", "",
-                 "Одна выплата за канал. Выбери размер бонуса кнопками под каналом.",
+                 "Одна выплата за каждый канал или группу. Выбери размер бонуса ниже.",
                  "Повторное добавление обновит ссылку и включит задание. История сохранится.",
                  f"\nВыплат за сутки — {today}, всего — {total}.",
                  f"Выдано энергии — {units * rewards.ENERGY}, игровых рублей — {units * rewards.MONEY}."]
-        buttons = [[B("Добавить или обновить канал", "a:rw:add")]]
+        buttons = [[B("Добавить канал или группу", "a:rw:add")]]
         for r in rows[page * 8:page * 8 + 8]:
             title = r["title"][:48]
             state = "включено" if r["active"] else "на паузе"
@@ -313,22 +313,29 @@ class Admin:
     async def _got_reward(self, uid, m, data):
         target, _ = self._target(m)
         if target is None:
-            await self.send(uid, "Пришли @имя канала, его ID или перешли пост.")
+            await self.send(uid, "Пришли @имя или ID группы или канала. Можно переслать пост канала.")
             return
         try:
             chat = await self.tg.raw("getChat", chat_id=target)
             cid = chat["id"]
-            if chat["type"] != "channel" or not await rewards.check_admin(self.tg, cid):
-                await self.send(uid, "Нужен канал, где бот назначен администратором. Попробуй ещё раз.")
+            if chat["type"] not in ("channel", "group", "supergroup"):
+                await self.send(uid, "Нужна группа или канал. Личный чат не подходит.")
+                return
+            if not await rewards.check_admin(self.tg, cid):
+                await self.send(uid, "Назначь бота администратором группы или канала и повтори.")
                 return
             link = f"https://t.me/{chat['username']}" if chat.get("username") else chat.get("invite_link")
             if not link:
-                invite = await self.tg.raw("createChatInviteLink", chat_id=cid, name="Задания")
+                try:
+                    invite = await self.tg.raw("createChatInviteLink", chat_id=cid, name="Задания")
+                except rewards.TG_ERRORS:
+                    await self.send(uid, "Не удалось создать ссылку. Разреши боту приглашать участников и пришли ID ещё раз.")
+                    return
                 link = invite["invite_link"]
             if not re.fullmatch(r"https://t\.me/(?:\+|joinchat/)?[\w-]+", link):
                 raise ValueError
         except rewards.TG_ERRORS:
-            await self.send(uid, "Не удалось проверить канал или получить ссылку. Проверь права бота и повтори.")
+            await self.send(uid, "Не удалось проверить чат. Проверь ID и права администратора у бота.")
             return
         if self.state.get(uid, (None, None))[1] is not data:
             return
@@ -344,12 +351,12 @@ class Admin:
             lines.append("Пока пусто — бот открыт без подписки.")
         for r in rows:
             mark = "✅" if r["active"] else "💤"
-            kind = "канал" if r["chat_id"] else "ссылка"
+            kind = "чат" if r["chat_id"] else "ссылка"
             goal = f" · {r['joined']}/{r['goal']}" if r["goal"] else f" · {r['joined']}"
             lines.append(f"{mark} <b>{html.escape(r['title'])}</b> — {kind}{goal}")
             buttons.append([B(f"{mark} {r['title']}", f"a:s:{r['id']}")])
-        lines += ["", "Бот должен быть <b>админом</b> в канале, иначе подписку не проверить."]
-        buttons.append([B("➕ Канал", "a:add"), B("➕ Ссылка", "a:addlink")])
+        lines += ["", "Бот должен быть <b>админом</b> в группе или канале, иначе подписку не проверить."]
+        buttons.append([B("➕ Канал / группа", "a:add"), B("➕ Ссылка", "a:addlink")])
         buttons.append(BACK)
         return "\n".join(lines), kb(buttons)
 
@@ -389,7 +396,7 @@ class Admin:
     @staticmethod
     def _target(m: dict) -> tuple[str | int | None, int]:
         origin = m.get("forward_origin") or {}
-        chat = origin.get("chat") or m.get("forward_from_chat")
+        chat = origin.get("chat") or origin.get("sender_chat") or m.get("forward_from_chat")
         if chat:
             return chat["id"], 0
         raw, goal = (m.get("text") or "").strip(), 0
@@ -406,27 +413,31 @@ class Admin:
     async def _got_channel(self, uid: int, m: dict, data: dict) -> None:
         target, goal = self._target(m)
         if target is None:
-            await self.send(uid, "Не понял, что это за канал. Перешли пост или пришли @юзернейм.")
+            await self.send(uid, "Пришли ID группы или канала, @имя или перешли пост канала.")
             return
         try:
             chat = await self.tg.raw("getChat", chat_id=target)
         except TelegramError as error:
-            await self.send(uid, f"Telegram не отдал канал: {html.escape(error.description)}\nБот добавлен в канал?")
+            await self.send(uid, f"Telegram не отдал чат: {html.escape(error.description)}\nБот добавлен в чат?")
+            return
+        if chat.get("type") not in ("channel", "group", "supergroup"):
+            await self.send(uid, "Пришли ID группы или канала.")
             return
         warn = ""
         try:
             me = await self.tg.raw("getChatMember", chat_id=chat["id"], user_id=self.tg.me.get("id"))
             if me.get("status") not in ("administrator", "creator"):
-                warn = "\n❗ Бот не админ в канале — подписку проверить не получится."
+                warn = "\n❗ Бот не админ в чате — подписку проверить не получится."
         except TelegramError:
-            warn = "\n❗ Бот не видит канал — сделай его админом."
+            warn = "\n❗ Бот не видит чат — сделай его админом."
         link = f"https://t.me/{chat['username']}" if chat.get("username") else (chat.get("invite_link") or "")
         if not link:
             try:
                 invite = await self.tg.raw("createChatInviteLink", chat_id=chat["id"], name="Номера")
                 link = invite["invite_link"]
             except TelegramError:
-                warn += "\n❗ У канала нет юзернейма, а ссылку-приглашение бот создать не смог."
+                await self.send(uid, "Разреши боту приглашать участников и повтори.")
+                return
         title = chat.get("title") or chat.get("username") or str(chat["id"])
         self.storage.add_sponsor(chat["id"], title, chat.get("username"), link, goal)
         self.sponsors.forget()

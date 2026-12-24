@@ -20,7 +20,7 @@ from .tg import Telegram, TelegramError
 
 log = logging.getLogger("sponsors")
 
-INSIDE = ("member", "administrator", "creator", "restricted")
+INSIDE = ("member", "administrator", "creator")
 
 
 class Sponsors:
@@ -58,7 +58,7 @@ class Sponsors:
             except TelegramError as error:
                 log.warning("не проверить подписку на %s: %s", row["title"], error)
                 continue
-            if member.get("status") in INSIDE or member.get("is_member"):
+            if member.get("status") in INSIDE or (member.get("status") == "restricted" and member.get("is_member") is True):
                 if self.storage.sponsor_joined(row["id"], user_id):
                     await self._check_goal(row["id"])
             else:

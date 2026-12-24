@@ -4,7 +4,7 @@
   const headers = () => ({ "X-Init-Data": tg?.initData || "" });
   const messages = {
     check_failed: "Не удалось проверить подписку. Попробуй ещё раз.",
-    not_subscribed: "Подписка пока не видна. Подпишись на канал и повтори проверку.",
+    not_subscribed: "Участие пока не подтверждено. Вступи в чат и повтори проверку.",
     task_unavailable: "Задание сняли. Обнови список.",
     bad_init_data: "Открой игру заново через Telegram."
   };
@@ -77,11 +77,11 @@
         return;
       }
       const task = tasks[index];
-      layout(empty ? "Прокруты закончились" : "Бонус за подписку", "Подпишись на канал и забери бонус в игре.");
+      layout(empty ? "Прокруты закончились" : "Бонус за подписку", "Подпишись на канал или вступи в группу и забери бонус.");
       prizes(task.reward || result.reward);
       find(".rw-content").insertAdjacentHTML("beforeend", `<div class="rw-channel">
-        <div class="rw-avatar"></div><div class="rw-title"><small>Канал спонсора</small><b></b></div>
-        <a target="_blank" rel="noopener noreferrer">Подписаться <span>↗</span></a></div>`);
+        <div class="rw-avatar"></div><div class="rw-title"><small>Спонсор</small><b></b></div>
+        <a target="_blank" rel="noopener noreferrer">Открыть <span>↗</span></a></div>`);
       find(".rw-title b").textContent = task.title;
       avatar(find(".rw-avatar"), task);
       const link = find("a");
@@ -120,7 +120,7 @@
       if (tasks.length > 1) {
         const nav = document.createElement("div");
         nav.className = "rw-nav";
-        nav.innerHTML = '<button aria-label="Предыдущий канал">‹</button><span>Канал ' + (index+1) + ' из ' + tasks.length + '</span><button aria-label="Следующий канал">›</button>';
+        nav.innerHTML = '<button aria-label="Предыдущее задание">‹</button><span>Задание ' + (index+1) + ' из ' + tasks.length + '</span><button aria-label="Следующее задание">›</button>';
         nav.firstChild.onclick = () => render(result, (index+tasks.length-1)%tasks.length);
         nav.lastChild.onclick = () => render(result, (index+1)%tasks.length);
         root.append(nav);

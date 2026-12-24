@@ -177,3 +177,24 @@ class RewardsTest(unittest.IsolatedAsyncioTestCase):
         rewards.set_multiplier(self.store, CID, 1)
         self.assertFalse((await (await self.claim()).json())["paid"])
         self.assertEqual(rewards.stats(self.store)[0]["units"], 3)
+
+    async def test_sponsor_groups(self):
+        admin = Admin(self.tg, self.store, None, SimpleNamespace(admin_ids={7}))
+        for kind, cid in [("group", -45678), ("supergroup", CID-2)]:
+            async def chat(method, **kw):
+                if method == "getChat":
+                    return dict(type=kind, id=cid, title="Группа", username="mygroup" if kind=="supergroup" else None)
+                if method == "createChatInviteLink":
+                    return {"invite_link":"https://t.me/+private"}
+                return await self.raw(method, **kw)
+            self.tg.raw.side_effect = chat
+            data = {}
+            admin.state[7] = ("reward", data)
+            await admin._got_reward(7, {"text":str(cid)}, data)
+            links = [t["link"] for t in rewards.listing(self.store,7)["tasks"]]
+            self.assertIn("https://t.me/mygroup" if kind=="supergroup" else "https://t.me/+private", links)
+            self.member = {"status":"restricted","is_member":False}
+            self.assertFalse((await (await self.claim(cid)).json()).get("paid"))
+            self.member = {"status":"member"}
+            self.assertTrue((await (await self.claim(cid)).json())["paid"])
+            self.assertFalse((await (await self.claim(cid)).json())["paid"])

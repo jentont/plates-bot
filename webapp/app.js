@@ -179,6 +179,29 @@
   /* ------------------------------------------------------------ Экран: крутить */
   const scene = $("#scene"), rig = $("#rig"), result = $("#result"), btnSpin = $("#btn-spin");
   const demoPlate = () => Object.assign(ruPlate("А", "777", "А", "А", "777"), { region_name: "Москва" });
+  const speedBtn = $("#spin-speed");
+  const prefKey = key => "plates:" + state.user?.id + ":" + key;
+  function pref(key, value) {
+    try {
+      if (value !== undefined) localStorage.setItem(prefKey(key), String(value));
+      return Number(localStorage.getItem(prefKey(key)) || 0);
+    } catch { return 0; }
+  }
+  function speed(mode) {
+    state.speed = [1, 1.5, 0][mode] ?? 1;
+    scene.dataset.speed = state.speed;
+    speedBtn.textContent = state.speed ? String(state.speed).replace(".",",")+"×" : "Миг";
+    speedBtn.setAttribute("aria-label", "Скорость прокрутки · " + (state.speed ? speedBtn.textContent : "Без анимации"));
+  }
+  speed(0);
+  speedBtn.onclick = () => {
+    if (state.rolling) return;
+    const mode = state.speed === 1 ? 1 : state.speed ? 2 : 0;
+    pref("speed", mode);
+    speed(mode);
+    haptic.tap();
+    toast(state.speed ? "Скорость · " + speedBtn.textContent : "Мгновенно · без анимации");
+  };
   const setSpinLabel = key => { $("#btn-spin-label").textContent = t(key); };
 
   const tilt = (plate, lip, color) => `<div class="rig-tilt">${framed(plate, lip, color)}</div>`;
@@ -313,10 +336,10 @@
         shown = st[1]; liveTier(shown, item);
         if (up && !state.skip) { burst(TIER_COLOR[shown], .25); haptic.hit(); }
       } else haptic.tick();
-      tweenPrice(val, cur, state.skip ? 0 : 260);
+      tweenPrice(val, cur, state.skip ? 0 : 260 / state.speed);
       if (!last && !state.skip) {
         const hot = TIER_RANK[shown] >= 2, fast = state.auto ? 40 : 170;
-        await sleep(hot && !state.auto ? 480 : fast);
+        await sleep((hot && !state.auto ? 480 : fast) / state.speed);
       }
     }
     clearInterval(spinner);
@@ -329,6 +352,15 @@
     state.current = roll;
     if (roll.energy) setEnergy(roll.energy);
     if (roll.wallet) state.wallet = roll.wallet;
+    if (!state.speed) {
+      showCurrent(false);
+      renderExtras();
+      if (roll.auto_sold) {
+        $(".pf-lip span", rig).textContent = t("Продано");
+        toast("+" + fmtMoney(roll.auto_sold, "RUB") + " · " + t("автопродажа"));
+      }
+      return;
+    }
     // настоящий номер: если формат тот же, символы встают на место в той же заготовке
     let item = blank;
     if (!blank || roll.plate.style !== "ru" || prev.style !== "ru") {
@@ -369,14 +401,13 @@
     // старый номер падает вниз, пустая заготовка влетает сверху и крутит символы
     const prev = state.current ? state.current.plate : demoPlate();
     if (state.current) { history.unshift(state.current); history.length = Math.min(history.length, 10); }
-    dropOld();
-    scene.classList.add("is-fast");
-    const blank = mountPlate(prev.style === "ru" ? prev : demoPlate(), "· · ·", "#8E97A8", "rig-drop");
-    const stop = startRolling(blank);
+    if (state.speed) { dropOld(); scene.classList.add("is-fast"); }
+    const blank = state.speed && mountPlate(prev.style === "ru" ? prev : demoPlate(), "· · ·", "#8E97A8", "rig-drop");
+    const stop = blank ? startRolling(blank) : () => {};
     const t0 = performance.now();
     let roll, err;
     try { roll = (await api("spin", recheck === true ? { recheck: true } : {})).roll; } catch (e) { err = e; }
-    await sleep(Math.max(0, (state.auto ? 450 : 750) - (performance.now() - t0)));
+    if (state.speed) await sleep(Math.max(0, (state.auto ? 450 : 750) / state.speed - (performance.now() - t0)));
     stop();
 
     if (err) {
@@ -425,16 +456,16 @@
   /* Номер из кейса: та же сцена, но без энергии */
   async function showCaseRoll(roll) {
     openTab("spin");
-    await sleep(120);
+    if (state.speed) await sleep(120);
     state.rolling = true; btnSpin.classList.add("is-rolling");
     result.hidden = true; $("#spin-hint").hidden = true; $("#scene-caption").textContent = "";
     const prev = state.current ? state.current.plate : demoPlate();
     if (state.current) { history.unshift(state.current); history.length = Math.min(history.length, 10); }
-    dropOld();
-    scene.classList.add("is-fast");
-    const blank = mountPlate(prev.style === "ru" ? prev : demoPlate(), "· · ·", "#8E97A8", "rig-drop");
-    const stop = startRolling(blank);
-    await sleep(800); stop();
+    if (state.speed) { dropOld(); scene.classList.add("is-fast"); }
+    const blank = state.speed && mountPlate(prev.style === "ru" ? prev : demoPlate(), "· · ·", "#8E97A8", "rig-drop");
+    const stop = blank ? startRolling(blank) : () => {};
+    if (state.speed) await sleep(800 / state.speed);
+    stop();
     await playRoll(roll, blank, prev);
     state.rolling = false; btnSpin.classList.remove("is-rolling"); setSpinLabel("Крутить ещё");
   }
@@ -598,7 +629,7 @@
 
   // автосалон: витрина, одна машина на экран
   function renderCars(jump) {
-    const w = state.wallet || { money: 0, owned: [] }, best = state.garage[0] || state.current;
+    const w = state.wallet || { money: 0, owned: [] }, best = state.garage.find(r => r.id === pref("wear")) || state.garage[0] || state.current;
     $("#garage-wallet").innerHTML = `<img src="static/img/3d/money.png?w=1" alt="">${fmtMoney(w.money, "RUB")}`;
     const shop = $("#car-shop"), keep = shop.scrollLeft;
     shop.innerHTML = state.cars.map((c, i) => {
@@ -669,12 +700,13 @@
   });
   function renderGarage() {
     renderCars();
-    const g = state.garage.slice().sort(SORTS[state.sort || "price"]);
+    const pin = pref("pin"), wear = pref("wear");
+    const g = state.garage.slice().sort(SORTS[state.sort || "price"]).sort((a,b) => (b.id === pin) - (a.id === pin));
     $("#garage-sort").hidden = g.length < 2;
     const total = g.reduce((a, r) => a + (r.money || 0), 0), free = Math.max(0, (state.stats.slots || 0) - g.length);
     $("#garage-stats").innerHTML = `<div><b>${g.length}/${state.stats.slots || 0}</b><span>${t("мест занято")}</span></div><div><b>${fmtMoney(total, "RUB")}</b><span>${t("стоит гараж")}</span></div>`;
     $("#garage-list").innerHTML = g.length ? g.map((r, i) => `<button type="button" class="grow" data-open="${r.id}" style="--tier:${r.eval.tier_color};animation-delay:${Math.min(i, 8) * 40}ms">${mini(r.plate, "")}
-      <span class="grow-info"><b>${priceText(r.plate, r.eval)}</b><small>${r.item ? (r.item.lot ? "На торгах" : "Коллекционный") + " #" + r.item.serial : esc(tierName(r.eval))}</small></span></button>`).join("")
+      <span class="grow-info"><b>${priceText(r.plate, r.eval)}</b><small>${r.id === pin ? "Закреплён · " : ""}${r.id === wear ? "Надет · " : ""}${r.item ? (r.item.lot ? "На торгах" : "Коллекционный") + " #" + r.item.serial : esc(tierName(r.eval))}</small></span></button>`).join("")
       : `<div class="empty"><img src="static/img/3d/car.png?w=1" alt="" width="72" height="72"><p>${t("Пока пусто. Крути номера и сохраняй лучшие")}</p></div>`;
     $("#garage-note").textContent = `${free ? `${t("Свободно мест")}: ${free}. ` : ""}${t("Несохранённые номера сгорают через 24 часа")}`;
   }
@@ -840,7 +872,7 @@
     try {
       const r = await api("case/open", { id: b.dataset.case });
       state.wallet = r.wallet; setBadge(r.badge);
-      await collectibles.reveal();
+      if (state.speed) await collectibles.reveal();
       await showCaseRoll(r.roll);
     } catch (err) { toast(err.message); haptic.warn(); b.disabled = false; }
     finally { state.rolling = false; }
@@ -988,6 +1020,7 @@
   /* ------------------------------------------------------------ Старт */
   async function refresh() {
     const b = await api("bootstrap");
+    state.user = b.user; speed(pref("speed"));
     Object.assign(state, { user: b.user, ai: !!b.ai, countries: b.countries, settings: b.settings, garage: b.garage, stats: b.stats, packs: b.energy_packs || [], wallet: b.wallet || { money: 0, car: null, owned: [] }, cars: b.cars || [] });
     state.upgrades = b.upgrades || null; setBadge(b.badge);
     setEnergy(b.energy);
@@ -1008,10 +1041,10 @@
     carAction("buy" in b.dataset ? { buy: b.dataset.buy } : { use: b.dataset.use });
   });
   $("#btn-sell").addEventListener("click", () => sellRoll(state.current, () => { syncActions(); $(".pf-lip span", rig) && ($(".pf-lip span", rig).textContent = t("Продано")); }));
-  const collectibles = window.collectGarage({api, state, esc, sleep, renderGarage, haptic, toast, closeSheet, openPlate, syncActions});
+  const collectibles = window.collectGarage({framed, tierName, pref, tg, api, state, esc, sleep, renderGarage, haptic, toast, closeSheet, openPlate, syncActions});
   $("#sheet").addEventListener("click", e => {
     const b = e.target.closest("[data-upplate]");
-    if (b) collectibles.open(+b.dataset.upplate);
+    if (b) collectibles.upgrade(+b.dataset.upplate);
   });
   window.addEventListener("rewards:balance", ({detail}) => {
     state.wallet = detail.wallet;
@@ -1023,7 +1056,7 @@
   });
   $("#garage-list").addEventListener("click", e => {
     const b = e.target.closest("[data-open]"), roll = b && state.garage.find(r => r.id === +b.dataset.open);
-    if (roll?.item) collectibles.open(roll.id); else if (roll) openPlate(roll);
+    if (roll) collectibles.open(roll.id);
   });
   $("#energy").addEventListener("click", () => { haptic.tap(); openEnergy(false); });
 

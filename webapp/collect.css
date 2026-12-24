@@ -62,3 +62,51 @@
 #forgeUI .cn-body{padding:0 20px 20px}
 #forgeUI .cn-lot small{display:block;margin-top:4px}
 @media(max-width:375px){#forgeUI .cross{margin:18px 0}#forgeUI .tline>div{padding:11px 7px}#forgeUI .cell .cn-mini{font-size:12px}}
+
+#forgeUI:has(.pc-card){padding:var(--safe-top) 0 0;background:#0008;backdrop-filter:none}
+#forgeUI .pc-card{width:min(100%,480px);margin-top:auto;container-type:inline-size;background:#000;color:white;border-radius:30px 30px 0 0;font:500 15px var(--font)}
+#forgeUI .pc-card button{font:inherit;color:inherit}
+.pc-hero{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 42%,var(--paint));text-align:center;border-radius:inherit;padding:3.6cqw 3.6cqw 4cqw}
+.pc-hero:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.16;background:center 0/44% auto url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 164 120'%3E%3Cpath id='s' fill='%23870c23' d='M0 -10L8 -7Q9 4 0 10Q-9 4 -8 -7ZM0 -6L-6 0V4L0 -1L6 4V0ZM-11 -12L-6 -9L-8 -8L-11 -9ZM11 -12L6 -9L8 -8L11 -9Z' fill-rule='evenodd' transform='translate(82 18)'/%3E%3Cuse href='%23s' x='-66' y='31'/%3E%3Cuse href='%23s' x='66' y='31'/%3E%3Cuse href='%23s' y='70'/%3E%3C/svg%3E");mask-image:linear-gradient(#000 50%,transparent 83%)}
+.pc-tools,.pc-actions{display:flex;gap:2cqw}
+.pc-card svg{width:20px;height:20px}
+#forgeUI .pc-tools button,#forgeUI .pc-actions button{display:flex;align-items:center;justify-content:center;background:linear-gradient(140deg,#ffffff26,#ffffff0d),#ff507124;border:1px solid #ffffff35;box-shadow:inset 0 1px #ffffff18;backdrop-filter:blur(9px)}
+.pc-tools button{width:34px;height:34px;border-radius:50%}
+.pc-tools button:first-child{margin-right:auto}
+#forgeUI .pc-card button[aria-pressed=true]{background:#ffffff48;border-color:#ffffffa0}
+#forgeUI #pcPlate{display:grid;place-items:center;width:100%;height:clamp(112px,21dvh,40cqw);padding-bottom:4cqw}
+#pcPlate .pw{width:78%;display:block;box-shadow:0 6px 12px #46000c35;border-radius:10px}
+#forgeUI .pc-card .plate{font:700 16px/1 var(--plate-font)}
+#forgeUI .pc-card .plate-ru{background:linear-gradient(#fffdf3,#edeae0);color:#242221}
+#forgeUI .pc-card .pf-lip{height:5.8cqw;font:900 3.2cqw/1 var(--font);letter-spacing:.15em}
+.pc-card .pf-lip:before,.pc-card .pf-lip:after{display:none}
+.pc-card .pf-glare{opacity:.25}
+.pc-hero h2{font:900 6cqw/1.2 var(--font);letter-spacing:-.015em;margin:0}
+.pc-hero h2 small{opacity:.7;font-size:4cqw;letter-spacing:0}
+#forgeUI .pc-hero p{color:#fff;font-weight:600;font-size:3.6cqw;margin:1.5cqw 0 5cqw}
+#forgeUI .pc-actions button{border-radius:4.5cqw;flex:1;min-width:0;flex-direction:column;gap:6px;height:clamp(52px,8dvh,16cqw);font:650 3.35cqw var(--font)}
+#forgeUI .pc-card .cn-menu{top:auto;right:4cqw;bottom:23cqw;width:max-content;text-align:left;padding:8px}
+.pc-card .cn-menu small{display:block;padding:8px 16px;color:#aaa}
+.pc-data{margin:4cqw 4cqw 0;background:#1d1d20;border-radius:6cqw;overflow:hidden;font-size:3.85cqw}
+.pc-data>div{display:grid;grid-template-columns:29% 1fr;align-items:stretch;padding:0 3cqw;min-height:clamp(36px,5.35dvh,11.4cqw)}
+.pc-data>div+div{border-top:1px solid #ffffff09}
+.pc-data>div>span,.pc-data b{display:flex;align-items:center;gap:7px;min-width:0}
+.pc-data>div>span,.pc-data small{color:#aaa9ad;font-weight:550}
+.pc-data b{padding-left:3cqw;font-weight:650;border-left:1px solid #ffffff09}
+.pc-data strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-data i{font-size:.78em;font-style:normal;background:#ffffff21;border-radius:6px;padding:1px 6px}
+.pc-data .pc-avatar{background:#555660;display:grid;place-items:center;border-radius:50%;width:24px;height:24px;overflow:hidden;flex:none}
+.pc-avatar img{width:100%;height:100%;object-fit:cover}
+.pc-card footer{position:sticky;bottom:0;padding:2cqw 4cqw max(4cqw,var(--safe-bottom));background:linear-gradient(transparent,#000 35%)}
+#forgeUI .pc-card footer button{width:100%;border-radius:60px;height:clamp(48px,7.2dvh,15cqw);background:#f5f4ef;color:#111;font:800 4.5cqw var(--font);margin:0}
+@media(max-height:680px){#forgeUI #pcPlate{height:30cqw;padding:0}.pc-hero p{margin:1cqw 0 2cqw}.pc-data{margin-top:2cqw}}
+
+@media(max-height:620px){
+  .pc-data>div{min-height:5.35dvh}
+  .pc-data{font-size:min(3.85cqw,14px)}
+  #forgeUI #pcPlate{height:16dvh}
+  #pcPlate .pw{width:min(78%,50dvh)}
+  .pc-hero{padding:9px 12px}
+  #forgeUI .pc-actions button{height:47px;gap:2px}
+  .pc-card footer{padding-top:5px;padding-bottom:max(8px,var(--safe-bottom))}
+}

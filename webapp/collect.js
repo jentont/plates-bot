@@ -1,4 +1,4 @@
-window.collectGarage = ({api, state, esc, sleep, renderGarage, haptic, toast, closeSheet, openPlate, syncActions}) => {
+window.collectGarage = ({framed, tierName, pref, tg, api, state, esc, sleep, renderGarage, haptic, toast, closeSheet, openPlate, syncActions}) => {
   const ui = document.createElement("div");
   ui.id = "forgeUI";
   ui.hidden = true;
@@ -7,8 +7,8 @@ window.collectGarage = ({api, state, esc, sleep, renderGarage, haptic, toast, cl
   document.body.append(ui);
   const get = id => document.getElementById(id);
   const money = n => Number(n).toLocaleString("ru-RU") + " ₽";
-  const colors = ["#717882", "#609bb7", "#a67d56", "#393941"];
   const symbols = ["⠿","✦","◇","⫽"];
+  const colors = ["#717882", "#609bb7", "#a67d56", "#393941"];
   let d, clean, timer, busy = false, lib, version = 0, serverDelta = 0;
   const guard = fn => async () => {
     if (busy) return;
@@ -39,6 +39,7 @@ window.collectGarage = ({api, state, esc, sleep, renderGarage, haptic, toast, cl
   }
   function close() { clear(); ui.hidden = true; }
   function show(html) {
+    get("toast").hidden = true;
     clear(); closeSheet(); ui.hidden = false; ui.innerHTML = html; ui.scrollTop = 0;
     if (get("cnClose")) get("cnClose").onclick = close;
   }
@@ -76,24 +77,102 @@ window.collectGarage = ({api, state, esc, sleep, renderGarage, haptic, toast, cl
     page("Улучшить номер", '<p>'+esc(r.plate.text)+'</p><p>Буквы, цифры и регион сохранятся. Номер останется в гараже навсегда и получит серийный номер, модель, узор и фон. Его можно будет выставить на аукцион или использовать в крафте.</p><p>Баланс · '+money(d.wallet.money)+'</p>'+action("pay",can?"Улучшить за "+money(d.cost):"Получить бонус",true));
     get("pay").onclick = can ? guard(async()=>{await send("upgrade",{id}); haptic.ok(); offer(id);}) : bonus;
   }
+  const icons = {
+    close:"M5 5l14 14M5 19L19 5", pin:"M8 3h8v2l-1 1v5l3 3v1H6v-1l3-3V6L8 5zM12 15v7",
+    share:"M12 15V3m-4 4 4-4 4 4M5 11v9h14v-9",
+    wear:"M3 6l5 5 4-7 4 7 5-5-2 11H5zM5 20h14",
+    paint:"M20 11a8 8 0 1 0-1 6M20 4v7h-7",
+    more:"M5 12h.1M12 12h.1M19 12h.1"
+  };
+  const icon = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==="more"?4:2)+'" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
+  const paints = [
+    ["Закат","#ffb36f","#ed4b64","#781739"], ["Полночь","#68759c","#343756","#151623"],
+    ["Лагуна","#66daca","#167d82","#093440"], ["Аметист","#d495ef","#8844bc","#391c59"]
+  ];
   function card(r) {
-    const it = r.item;
-    const tile = document.createElement("canvas"); tile.width = tile.height = 92;
-    const q = tile.getContext("2d"); q.font = "25px Arial"; q.fillText(symbols[it.pattern],2,25); q.fillText(symbols[it.pattern],48,71);
-    const rows = [["Владелец","<em>Вы</em>"],["Модель",d.models[it.model][0]],["Узор",d.patterns[it.pattern][0]],["Фон",d.backs[it.backdrop][0]],["Выпущено",d.issued.toLocaleString("ru-RU")],["Оценка",money(r.eval.price_rub)]];
-    if (!it.crafted) [d.models[it.model], d.patterns[it.pattern], d.backs[it.backdrop]].forEach((v,i)=>rows[i+1][1]+=' <em>'+v[1]+'%</em>');
-    show('<div class="cn-sheet"><div class="tools"><button id="cnMore" aria-label="Меню">⋮</button><button id="cnClose" aria-label="Закрыть">×</button></div>'+
-      '<div class="cn-menu" id="cnMenu" hidden>'+action("cnSell",it.lot?"К торгам":"Выставить на аукцион")+
-      (it.lot?"":(it.crafted?"":action("cnForge","Изготовить"))+action("original","Обычные действия"))+'</div>'+
-      '<div class="cn-hero" style="--shade:radial-gradient('+colors[it.backdrop]+',#202126);--tile:url('+tile.toDataURL()+')"><canvas class="cn-display"></canvas><h2>'+esc(r.plate.text)+' #'+it.serial+'</h2><b>'+d.models[it.model][0]+'</b></div>'+
-      '<div class="tbody"><div class="ttable">'+rows.map(([k,v])=>'<div class="tline"><div>'+k+'</div><div>'+v+'</div></div>').join("")+'</div><div class="cn-note">'+(it.lot?"На аукционе":it.crafted?"Изготовлено в крафте":"Коллекционный номер · сохранён навсегда")+'</div>'+action("cnDone","ОК",true)+'</div></div>');
-    const canvas = ui.querySelector("canvas");
-    library().then(v=>{if(canvas.isConnected) clean=v.plate(canvas,r.plate.text,it.model);}).catch(()=>{canvas.style.height="48px";});
-    get("cnDone").onclick = close;
-    get("cnMore").onclick = ()=>{get("cnMenu").hidden=!get("cnMenu").hidden;};
-    get("cnSell").onclick = ()=>it.lot?market():list(r);
+    if (!r) throw Error("Номер уже недоступен");
+    const it = r.item, id = r.id, key = "paint:"+id;
+    const wear = pref("wear")===id, pin = pref("pin")===id;
+    const owner = state.user?.name || "Вы", photo = tg?.initDataUnsafe?.user?.photo_url;
+    const attr = ([name,p]) => esc(name)+(it.crafted?"":" <i>"+p+"%</i>");
+    const rows = [
+      ["Владелец",'<span class="pc-avatar">'+esc(Array.from(owner)[0])+'</span><strong>'+esc(owner)+'</strong>'],
+      ["Оформление",'<span id="pcPaint"></span>'],
+      ...(it ? [["Фон",attr(d.backs[it.backdrop])],["Узор",attr(d.patterns[it.pattern])],["Модель",attr(d.models[it.model])]] :
+        [["Рамка","«Не твой уровень»"],["Страна",esc(r.plate.country)]]),
+      ["Оценка", money(r.eval.price_rub)],
+      ["Сила", r.eval.score+' <small>Топ '+(r.eval.percentile||"&lt; 0,1")+'%</small>']
+    ];
+    const label = it?.lot?"К торгам":it?.crafted?"На аукцион":it?"Слияние":"Улучшить";
+    const title = r.plate.style==="ru" ? r.plate.text.replace(" ","|") : r.plate.text;
+    show(`<section class="pc-card">
+      <div class="pc-hero">
+        <div class="pc-tools">
+          <button id="cnClose" aria-label="Закрыть">${icon("close")}</button>
+          <button id="pcPin" aria-label="Закрепить в гараже" aria-pressed="${pin}">${icon("pin")}</button>
+          <button id="pcShare" aria-label="Отправить карточку в чат с ботом">${icon("share")}</button>
+        </div>
+        <button id="pcPlate" aria-label="Открыть 3D"><span class="pw">${framed(r.plate,"НЕ ТВОЙ УРОВЕНЬ","#fff")}</span></button>
+        <h2>${esc(title)} ${it?'<small>#'+it.serial+'</small>':""}</h2>
+        <p>${esc(tierName(r.eval))} · ${it?.lot?"На торгах":it?.crafted?"Из слияния":it?"Коллекционный":"В гараже"}</p>
+        <div class="pc-actions">
+          <button id="pcWear" aria-pressed="${wear}">${icon("wear")}${wear?"Снять":"Носить"}</button>
+          <button id="pcColor">${icon("paint")}Перекрасить</button>
+          <button id="cnMore">${icon("more")}Подробнее</button>
+        </div>
+        <div class="cn-menu" id="cnMenu" hidden>
+          ${it?action("cnSell",it.lot?"К торгам":"Выставить на аукцион"):""}
+          ${it?.lot?"":action("original","Действия с номером")}
+          ${action("pcView","Открыть 3D")}
+          ${it?"<small>Выпущено · "+d.issued.toLocaleString("ru-RU")+"</small>":""}
+        </div>
+      </div>
+      <div class="pc-data">${rows.map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join("")}</div>
+      <footer>${action(it?"cnForge":"cnUpgrade",label,true)}</footer>
+    </section>`);
+    if (photo && photo.startsWith("https://")) {
+      const img = new Image(), slot = ui.querySelector(".pc-avatar");
+      img.onload = ()=>slot.replaceChildren(img);
+      img.alt = ""; img.src = photo;
+    }
+    let index = pref(key) % paints.length;
+    function color() {
+      const [name,...colors] = paints[index];
+      get("pcPaint").textContent = name;
+      ui.querySelector(".pc-hero").style.setProperty("--paint",colors.join(","));
+    }
+    color();
+    get("pcColor").onclick = ()=>{
+      index=(index+1)%paints.length; pref(key,index); color(); haptic.tap();
+    };
+    function toggle(k, active, text) {
+      pref(k,active?0:id); renderGarage(); card(r); haptic.tap();
+      toast(active?"Снято":text);
+    }
+    get("pcPin").onclick=()=>toggle("pin",pin,"Закреплено в гараже");
+    get("pcWear").onclick=()=>toggle("wear",wear,"Номер выбран для машины в гараже");
+    get("pcShare").onclick=async e=>{
+      const btn=e.currentTarget;
+      btn.disabled=true;
+      try {await api("share",{roll_id:id}); toast("Карточка отправлена в чат с ботом");}
+      catch(err){toast(err.message);}
+      finally{btn.disabled=false;}
+    };
+    get("pcPlate").onclick=get("pcView").onclick=guard(async()=>{
+      const v=await library();
+      if (!get("pcPlate")) return;
+      page("Номер в 3D",'<canvas class="cn-display"></canvas>'+action("pcBack","К номеру",true));
+      get("pcBack").onclick=()=>card(r);
+      clean=v.plate(ui.querySelector("canvas"),r.plate.text,it?.model??3);
+    });
+    get("cnMore").onclick=()=>{get("cnMenu").hidden=!get("cnMenu").hidden;};
+    ui.querySelector(".pc-card").onclick=e=>{
+      if(!e.target.closest("#cnMore,#cnMenu")) get("cnMenu")?.setAttribute("hidden","");
+    };
+    if(get("cnSell")) get("cnSell").onclick = ()=>it.lot?market():list(r);
     if(get("original")) get("original").onclick=()=>{close();openPlate(r);};
-    if(get("cnForge")) get("cnForge").onclick=()=>forge([r]);
+    if(it) get("cnForge").onclick=()=>it.lot?market():it.crafted?list(r):forge([r]);
+    else get("cnUpgrade").onclick=()=>offer(id);
   }
   function list(r) {
     page("Новый лот",'<p>'+esc(r.plate.text)+' #'+r.item.serial+'</p><label>Стартовая цена, игровые ₽<input id="cnPrice" inputmode="numeric" type="number" min="10000" max="10000000000" value="'+Math.max(d.step,r.eval.price_rub)+'"></label><label>Срок<select id="cnHours"><option value="1">1 час</option><option value="6">6 часов</option><option value="12">12 часов</option><option value="24">24 часа</option></select></label><p>После первой ставки снять лот нельзя. Победитель получит номер, а ты — сумму последней ставки.</p>'+action("cnList","Выставить",true));
@@ -163,7 +242,8 @@ window.collectGarage = ({api, state, esc, sleep, renderGarage, haptic, toast, cl
   get("market-open").onclick=guard(async()=>{await load();market();});
   get("bonus-open").onclick=bonus;
   return {
-    open:id=>guard(async()=>{await load();offer(id);})(),
+    open:id=>guard(async()=>{await load();card(d.garage.find(r=>r.id===id));})(),
+    upgrade:id=>guard(async()=>{await load();offer(id);})(),
     async reveal() {
       try {
         const view=await Promise.race([library(),sleep(1100)]);
